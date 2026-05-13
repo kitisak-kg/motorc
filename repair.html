@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>งานซ่อม - MOTOR MASTER</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body { background: #f4f7f6; font-family: 'Sarabun', sans-serif; padding-bottom: 90px; }
+        .nav-bottom { position: fixed; bottom: 0; width: 100%; background: white; border-top: 1px solid #dee2e6; display: flex; justify-content: space-around; padding: 8px 0; z-index: 2000; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); }
+        .nav-btn { border: none; background: none; font-weight: bold; color: #6c757d; font-size: 0.75rem; text-decoration: none; text-align: center; width: 20%; transition: 0.2s; }
+        .nav-btn.active { color: #0d6efd; }
+        .nav-btn i { font-size: 1.3rem; display: block; margin-bottom: 2px; }
+        .card-repair { background: white; border-radius: 12px; padding: 15px; margin-bottom: 12px; border: none; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+        #loader { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); z-index: 9999; justify-content: center; align-items: center; flex-direction: column; }
+        .temp-list { background: #f8f9fa; border-radius: 8px; padding: 10px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div id="loader"><div class="spinner-border text-primary mb-2"></div><div class="fw-bold">กำลังโหลด...</div></div>
+
+    <div class="container mt-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold text-primary m-0"><i class="bi bi-tools"></i> บันทึกงานซ่อม</h5>
+            <div>
+                <button class="btn btn-success btn-sm shadow-sm fw-bold d-none" id="btn-mark-ready" onclick="updateStatus('พร้อมขาย')">✔️ ตั้งเป็นพร้อมขาย</button>
+                <button class="btn btn-warning btn-sm shadow-sm fw-bold text-dark d-none" id="btn-mark-repair" onclick="updateStatus('กำลังซ่อม')">🛠️ สลับกลับมาซ่อม</button>
+            </div>
+        </div>
+        
+        <div class="card-repair shadow-sm border-top border-4 border-primary">
+            <label class="fw-bold small mb-1 text-dark"><i class="bi bi-search"></i> ค้นหารถที่ต้องการซ่อม</label>
+            <input type="text" id="search-bike" class="form-control mb-3 shadow-sm border-secondary" placeholder="🔍 พิมพ์ทะเบียน, รุ่นรถ..." onkeyup="filterBikes()">
+            <hr>
+            <label class="fw-bold small mb-1 text-primary">1. เลือกรถ (กลุ่มกำลังปั้น/ซ่อม)</label>
+            <select id="select-bike-repair" class="form-select mb-2 shadow-sm border-primary" onchange="handleSelectBike('repair')"><option value="">-- เลือกรถ รอส่งซ่อม / กำลังซ่อม --</option></select>
+            <label class="fw-bold small mb-1 text-success mt-2">หรือ เลือกรถ (กลุ่มพร้อมขาย)</label>
+            <select id="select-bike-ready" class="form-select mb-3 shadow-sm border-success" onchange="handleSelectBike('ready')"><option value="">-- เลือกรถ พร้อมขาย --</option></select>
+            <input type="hidden" id="selected-bike-id" value="">
+            
+            <hr>
+            <label class="fw-bold small mb-1">2. เพิ่มรายการซ่อม (รอของให้พิมพ์เลข 0)</label>
+            <div class="row g-2">
+                <div class="col-7"><input type="text" id="r-item" class="form-control form-control-sm" placeholder="รายการ/อะไหล่" onkeypress="handleEnter(event)"></div>
+                <div class="col-5"><input type="number" id="r-price" class="form-control form-control-sm" placeholder="ราคา (ใส่ 0 ได้)" onkeypress="handleEnter(event)"></div>
+                <div class="col-9"><input type="text" id="r-shop" class="form-control form-control-sm" placeholder="อู่/ร้าน" onkeypress="handleEnter(event)"></div>
+                <div class="col-3"><button class="btn btn-outline-primary btn-sm w-100 fw-bold" onclick="addTemp()">+ เพิ่ม</button></div>
+            </div>
+
+            <div id="temp-box" class="temp-list d-none">
+                <h6 class="fw-bold small text-muted border-bottom pb-2">รายการเตรียมบันทึก</h6>
+                <div id="temp-items"></div>
+                <div class="d-flex justify-content-between mt-2 pt-2 border-top fw-bold text-danger"><span>รวมทั้งหมด:</span><span id="temp-total">฿0</span></div>
+                <button class="btn btn-primary w-100 mt-3 fw-bold shadow-sm" onclick="saveAllRepairs()">💾 บันทึกลงระบบ</button>
+            </div>
+        </div>
+
+        <h6 class="fw-bold text-muted small m-0 mb-2">ประวัติซ่อมที่บันทึกแล้ว (กดลบ/แก้ได้)</h6>
+        <div id="repair-history" class="list-group shadow-sm small mb-4">
+            <div class="list-group-item text-center py-4 text-muted bg-light">เลือกรถด้านบนเพื่อดูประวัติ</div>
+        </div>
+    </div>
+
+    <div class="nav-bottom">
+        <a href="index.html" class="nav-btn"><i class="bi bi-house-door"></i>หน้าแรก</a>
+        <a href="inventory.html" class="nav-btn"><i class="bi bi-box-seam"></i>สต็อก</a>
+        <a href="repair.html" class="nav-btn active"><i class="bi bi-tools-fill"></i>อู่ซ่อม</a>
+        <a href="finance.html" class="nav-btn"><i class="bi bi-wallet2"></i>บัญชี</a>
+        <a href="report.html" class="nav-btn"><i class="bi bi-file-earmark-bar-graph-fill"></i>รายงาน</a>
+    </div>
+
+    <div class="modal fade" id="modal-pin" tabindex="-1" style="z-index: 9999;"><div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content border-0 shadow"><div class="modal-body p-4 text-center"><h6 class="fw-bold text-primary mb-3"><i class="bi bi-shield-lock-fill"></i> ยืนยันรหัสพนักงาน (PIN)</h6><input type="password" id="global-pin" class="form-control text-center fw-bold fs-3 mb-3" style="letter-spacing: 10px;" placeholder="****" maxlength="4" autocomplete="off"><div class="d-flex gap-2"><button class="btn btn-light w-50" data-bs-dismiss="modal">ยกเลิก</button><button class="btn btn-primary w-50 fw-bold" id="btn-confirm-pin">ยืนยัน</button></div></div></div></div></div>
+
+    <div class="modal fade" id="modal-edit-repair" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 shadow-lg">
+        <div class="modal-body p-4 text-center">
+            <h6 class="fw-bold mb-3 text-primary">แก้ไขรายการซ่อม</h6>
+            <input type="hidden" id="e-rowIdx">
+            <input type="text" id="e-item" class="form-control mb-2" placeholder="รายการ" onkeypress="if(event.key === 'Enter') updateRepairItem()">
+            <input type="number" id="e-price" class="form-control mb-2" placeholder="ราคา" onkeypress="if(event.key === 'Enter') updateRepairItem()">
+            <input type="text" id="e-shop" class="form-control mb-3" placeholder="อู่" onkeypress="if(event.key === 'Enter') updateRepairItem()">
+            <button class="btn btn-primary w-100 fw-bold py-2" onclick="updateRepairItem()">✅ บันทึกแก้ไข</button>
+            <button class="btn btn-light w-100 mt-2 text-muted" data-bs-dismiss="modal">ยกเลิก</button>
+        </div>
+    </div></div></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="config.js"></script>
+    <script>
+        let tempRepairs = []; let editModal; let allRepairBikes = []; let allReadyBikes = [];
+
+        let pendingPinAction = null; let pinModalInstance = null;
+        function executeWithPin(callback) {
+            if(!pinModalInstance) pinModalInstance = new bootstrap.Modal(document.getElementById('modal-pin'));
+            document.getElementById('global-pin').value = ''; pendingPinAction = callback; pinModalInstance.show();
+            setTimeout(() => document.getElementById('global-pin').focus(), 500);
+        }
+        document.getElementById('btn-confirm-pin').addEventListener('click', () => {
+            const pin = document.getElementById('global-pin').value;
+            if(!pin) return alert('กรุณาใส่รหัส PIN 4 หลัก');
+            pinModalInstance.hide(); if(pendingPinAction) pendingPinAction(pin);
+        });
+        document.getElementById('global-pin').addEventListener('keypress', (e) => { if(e.key === 'Enter') document.getElementById('btn-confirm-pin').click(); });
+
+        async function init() {
+            editModal = new bootstrap.Modal(document.getElementById('modal-edit-repair'));
+            try {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 15000);
+                const res = await fetch(`${API_URL}?action=getMasterData`, { signal: controller.signal });
+                clearTimeout(timeout);
+                const data = await res.json();
+                allRepairBikes = data.bikes.filter(b => b.saleStatus === 'สต็อก' && (b.status === 'รอส่งซ่อม' || b.status === 'กำลังซ่อม'));
+                allReadyBikes = data.bikes.filter(b => b.saleStatus === 'สต็อก' && b.status === 'พร้อมขาย');
+                renderDropdowns('');
+            } catch(e) {
+                document.querySelector('.card-repair').insertAdjacentHTML('afterend',
+                    '<div class="alert alert-danger d-flex justify-content-between align-items-center mx-0 mt-2" role="alert">' +
+                    '<span><i class="bi bi-wifi-off me-2"></i>โหลดข้อมูลไม่ได้ กรุณาตรวจสอบสัญญาณหรือลองใหม่</span>' +
+                    '<button class="btn btn-sm btn-danger fw-bold" onclick="location.reload()">ลองใหม่</button></div>');
+            }
+        }
+
+        function renderDropdowns(filterText) {
+            const selRepair = document.getElementById('select-bike-repair'); const selReady = document.getElementById('select-bike-ready');
+            selRepair.innerHTML = '<option value="">-- เลือกรถ รอส่งซ่อม / กำลังซ่อม --</option>';
+            allRepairBikes.forEach(b => {
+                const txt = `${b.plate||'-'} | ${b.model} [${b.status}]`;
+                if(txt.toLowerCase().includes(filterText)) selRepair.innerHTML += `<option value="${b.id}">${txt}</option>`;
+            });
+            selReady.innerHTML = '<option value="">-- เลือกรถ พร้อมขาย --</option>';
+            allReadyBikes.forEach(b => {
+                const txt = `${b.plate||'-'} | ${b.model} [${b.status}]`;
+                if(txt.toLowerCase().includes(filterText)) selReady.innerHTML += `<option value="${b.id}">${txt}</option>`;
+            });
+        }
+        function filterBikes() { renderDropdowns(document.getElementById('search-bike').value.toLowerCase()); }
+
+        function handleSelectBike(type) {
+            let bikeId = "";
+            if (type === 'repair') {
+                bikeId = document.getElementById('select-bike-repair').value; document.getElementById('select-bike-ready').value = ""; 
+                if(bikeId) { document.getElementById('btn-mark-ready').classList.remove('d-none'); document.getElementById('btn-mark-repair').classList.add('d-none'); } 
+                else { document.getElementById('btn-mark-ready').classList.add('d-none'); }
+            } else {
+                bikeId = document.getElementById('select-bike-ready').value; document.getElementById('select-bike-repair').value = ""; 
+                if(bikeId) { document.getElementById('btn-mark-repair').classList.remove('d-none'); document.getElementById('btn-mark-ready').classList.add('d-none'); } 
+                else { document.getElementById('btn-mark-repair').classList.add('d-none'); }
+            }
+            document.getElementById('selected-bike-id').value = bikeId; loadRepairHistory(bikeId);
+        }
+
+        function updateStatus(newStatus) {
+            const bikeId = document.getElementById('selected-bike-id').value;
+            if(!bikeId) return;
+            executeWithPin(async (pin) => {
+                document.getElementById('loader').style.display = 'flex';
+                const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'changeBikeStatus', bikeId: bikeId, newStatus: newStatus, pin: pin }) });
+                const result = await res.json();
+                if(result.status === 'error') { alert(result.message); document.getElementById('loader').style.display = 'none'; } else { location.reload(); }
+            });
+        }
+
+        function handleEnter(e) { if(e.key === 'Enter') { e.preventDefault(); addTemp(); } }
+
+        function addTemp() {
+            const nameInput = document.getElementById('r-item'); const priceInput = document.getElementById('r-price'); const shopInput = document.getElementById('r-shop');
+            const name = nameInput.value; const priceVal = priceInput.value; const shop = shopInput.value;
+            if(!name || priceVal === '') return alert("กรุณาใส่รายการและราคา (รอของ/ฟรี ให้พิมพ์เลข 0)");
+            tempRepairs.push({ name, price: Number(priceVal), shop });
+            nameInput.value = ''; priceInput.value = ''; shopInput.value = '';
+            renderTemp(); nameInput.focus();
+        }
+        function removeTemp(index) { tempRepairs.splice(index, 1); renderTemp(); }
+        
+        function renderTemp() {
+            const box = document.getElementById('temp-box');
+            if(tempRepairs.length === 0) { box.classList.add('d-none'); return; }
+            box.classList.remove('d-none');
+            let html = ''; let total = 0;
+            tempRepairs.forEach((r, i) => {
+                // 💡 แสดงตัวเลขลำดับ 1, 2, 3... ให้พี่แม็กตรวจบิลได้ง่าย
+                html += `
+                <div class="d-flex justify-content-between align-items-center mb-1 pb-1 border-bottom">
+                    <div>
+                        <span class="text-danger cursor-pointer me-2" onclick="removeTemp(${i})"><i class="bi bi-x-circle-fill"></i></span>
+                        <span class="fw-bold text-secondary me-1">${i + 1}.</span>${r.name}
+                    </div>
+                    <span class="fw-bold">฿${r.price.toLocaleString()}</span>
+                </div>`;
+                total += r.price;
+            });
+            document.getElementById('temp-items').innerHTML = html; document.getElementById('temp-total').innerText = `฿${total.toLocaleString()}`;
+        }
+
+        function saveAllRepairs() {
+            const bikeId = document.getElementById('selected-bike-id').value;
+            if(!bikeId) return alert("กรุณาเลือกรถครับ");
+            executeWithPin(async (pin) => {
+                document.getElementById('loader').style.display = 'flex';
+                const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'saveRepairMulti', bikeId: bikeId, items: tempRepairs, pin: pin }) });
+                const result = await res.json();
+                if(result.status === 'error') { alert(result.message); document.getElementById('loader').style.display = 'none'; return; }
+                tempRepairs = []; renderTemp(); await loadRepairHistory(bikeId);
+                document.getElementById('loader').style.display = 'none';
+            });
+        }
+
+        async function loadRepairHistory(bikeId) {
+            if(!bikeId) return document.getElementById('repair-history').innerHTML = '<div class="list-group-item text-center py-4 text-muted bg-light">เลือกรถด้านบนเพื่อดูประวัติ</div>';
+            const res = await fetch(`${API_URL}?action=getRepairDetails&bikeId=${bikeId}`);
+            const list = await res.json();
+            let html = ''; let total = 0;
+            list.forEach((r, i) => { 
+                // 💡 แสดงเลขลำดับในประวัติที่บันทึกแล้วด้วย
+                html += `<div class="list-group-item d-flex justify-content-between align-items-center">
+                    <div><b><span class="text-secondary me-1">${i + 1}.</span> ${r.name}</b><br><small class="text-muted ms-3">${r.shop}</small></div>
+                    <div class="text-end">
+                        <span class="text-danger fw-bold d-block">฿${r.price.toLocaleString()}</span>
+                        <div class="mt-1"><span class="badge bg-primary px-2 py-1" onclick="openEdit(${r.rowIdx}, '${r.name}', ${r.price}, '${r.shop}')"><i class="bi bi-pencil-square"></i></span> <span class="badge bg-danger px-2 py-1 ms-1" onclick="deleteRepair(${r.rowIdx})"><i class="bi bi-trash"></i></span></div>
+                    </div>
+                </div>`; 
+                total += r.price; 
+            });
+            if(html) html += `<div class="list-group-item d-flex justify-content-between bg-light fw-bold"><span>รวมค่าซ่อม (${list.length} รายการ)</span><span class="text-danger">฿${total.toLocaleString()}</span></div>`;
+            document.getElementById('repair-history').innerHTML = html || '<div class="list-group-item text-center py-4">คันนี้ยังไม่มีประวัติซ่อม</div>';
+        }
+
+        function openEdit(rId, name, price, shop) {
+            document.getElementById('e-rowIdx').value = rId; document.getElementById('e-item').value = name; document.getElementById('e-price').value = price; document.getElementById('e-shop').value = shop;
+            editModal.show();
+        }
+
+        function updateRepairItem() {
+            executeWithPin(async (pin) => {
+                document.getElementById('loader').style.display = 'flex';
+                const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'updateRepair', rowIdx: document.getElementById('e-rowIdx').value, item: document.getElementById('e-item').value, price: document.getElementById('e-price').value, shop: document.getElementById('e-shop').value, pin: pin }) });
+                const result = await res.json();
+                if(result.status === 'error') { alert(result.message); document.getElementById('loader').style.display = 'none'; return; }
+                editModal.hide(); await loadRepairHistory(document.getElementById('selected-bike-id').value);
+                document.getElementById('loader').style.display = 'none';
+            });
+        }
+
+        function deleteRepair(rId) {
+            if(!confirm('ลบรายการซ่อมนี้?')) return;
+            executeWithPin(async (pin) => {
+                document.getElementById('loader').style.display = 'flex';
+                const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'deleteRepair', rowIdx: rId, pin: pin }) });
+                const result = await res.json();
+                if(result.status === 'error') { alert(result.message); document.getElementById('loader').style.display = 'none'; return; }
+                await loadRepairHistory(document.getElementById('selected-bike-id').value);
+                document.getElementById('loader').style.display = 'none';
+            });
+        }
+        window.onload = init;
+    </script>
+</body>
+</html>

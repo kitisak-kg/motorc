@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>สต็อกรถ - MOTOR MASTER</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body { background: #f4f7f6; font-family: 'Sarabun', sans-serif; padding-bottom: 90px; }
+        .nav-bottom { position: fixed; bottom: 0; width: 100%; background: white; border-top: 1px solid #dee2e6; display: flex; justify-content: space-around; padding: 8px 0; z-index: 1040; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); }
+        .nav-btn { border: none; background: none; font-weight: bold; color: #6c757d; font-size: 0.75rem; text-decoration: none; text-align: center; width: 20%; transition: 0.2s; }
+        .nav-btn.active { color: #0d6efd; }
+        .nav-btn i { font-size: 1.3rem; display: block; margin-bottom: 2px; }
+        .tab-fixed { background: white; position: sticky; top: 0; z-index: 900; margin-bottom: 10px; border-bottom: 1px solid #eee; display: flex; justify-content: flex-start; overflow-x: auto; white-space: nowrap; padding-bottom: 5px; }
+        .tab-item { padding: 12px 15px; border: none; background: none; font-weight: bold; color: #6c757d; font-size: 0.85rem; flex: none; border-bottom: 3px solid transparent; }
+        .tab-item.active { color: #0d6efd; border-bottom: 3px solid #0d6efd; }
+        .card-bike { background: white; border-radius: 8px; padding: 12px; margin-bottom: 10px; border: none; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+        .doc-badge { font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; border: 1px solid #ddd; }
+        .doc-ok { background: #d4edda; color: #155724; border-color: #c3e6cb; }
+        .doc-wait { background: #fff3cd; color: #856404; border-color: #ffeeba; }
+        #loader { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); z-index: 9999; justify-content: center; align-items: center; flex-direction: column; }
+        .box-finance { background-color: #f4fdf6; border: 1px solid #28a745; border-radius: 6px; padding: 10px; margin-bottom: 12px; }
+        .box-finance-title { color: #198754; font-weight: bold; font-size: 0.85rem; margin-bottom: 8px; }
+        .box-deduct { background-color: #fff5f5; border: 1px solid #dc3545; border-radius: 6px; padding: 10px; margin-bottom: 12px; }
+        .box-deduct-title { color: #dc3545; font-weight: bold; font-size: 0.85rem; margin-bottom: 8px; }
+    </style>
+</head>
+<body>
+    <div id="loader"><div class="spinner-border text-primary mb-2"></div><div class="fw-bold" id="loader-text">กำลังประมวลผล...</div></div>
+
+    <div class="tab-fixed shadow-sm px-2">
+        <button class="tab-item active" id="tab-all" onclick="filterInventory('all')">สต็อกทั้งหมด</button>
+        <button class="tab-item text-danger" id="tab-notready" onclick="filterInventory('ไม่พร้อมขาย')">ไม่พร้อมขาย</button>
+        <button class="tab-item" id="tab-wait" onclick="filterInventory('รอส่งซ่อม')">รอส่งซ่อม</button>
+        <button class="tab-item" id="tab-repair" onclick="filterInventory('กำลังซ่อม')">กำลังซ่อม</button>
+        <button class="tab-item text-success" id="tab-ready" onclick="filterInventory('พร้อมขาย')">พร้อมขาย</button>
+    </div>
+
+    <div class="container">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <input type="text" id="search" class="form-control form-control-sm w-75 shadow-sm" placeholder="🔍 ทะเบียน/รุ่น/เลขถัง..." onkeyup="filterInventory(currentFilter)">
+            <button class="btn btn-primary btn-sm rounded-pill fw-bold px-3 shadow-sm" onclick="openBikeModal('add')">+ เพิ่มรถ</button>
+        </div>
+        <div id="list-inventory"></div>
+    </div>
+
+    <div class="nav-bottom">
+        <a href="index.html" class="nav-btn"><i class="bi bi-house-door"></i>หน้าแรก</a>
+        <a href="inventory.html" class="nav-btn active"><i class="bi bi-box-seam-fill"></i>สต็อก</a>
+        <a href="repair.html" class="nav-btn"><i class="bi bi-tools"></i>อู่ซ่อม</a>
+        <a href="finance.html" class="nav-btn"><i class="bi bi-wallet2"></i>บัญชี</a>
+        <a href="report.html" class="nav-btn"><i class="bi bi-file-earmark-bar-graph-fill"></i>รายงาน</a>
+    </div>
+
+    <div class="modal fade" id="modal-pin" tabindex="-1" style="z-index: 9999;">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-body p-4 text-center">
+                    <h6 class="fw-bold text-primary mb-3"><i class="bi bi-shield-lock-fill"></i> ยืนยันรหัสพนักงาน (PIN)</h6>
+                    <input type="password" id="global-pin" class="form-control text-center fw-bold fs-3 mb-3" style="letter-spacing: 10px;" placeholder="****" maxlength="4" autocomplete="off">
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-light w-50" data-bs-dismiss="modal">ยกเลิก</button>
+                        <button class="btn btn-primary w-50 fw-bold" id="btn-confirm-pin">ยืนยัน</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modal-duplicate" tabindex="-1" style="z-index: 1050;">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-danger text-white p-3 border-0"><h6 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill"></i> ⚠️ ตรวจพบข้อมูลรถซ้ำในระบบ!</h6></div>
+                <div class="modal-body p-4">
+                    <p class="text-muted small mb-2">ข้อมูลที่คุณกำลังบันทึก ตรงกับรถที่มีอยู่แล้วในระบบ (อาจเป็นการลงข้อมูลซ้ำ หรือรับซื้อคืนจากลูกค้า)</p>
+                    <div id="duplicate-list" class="bg-light p-2 rounded border border-danger mb-3" style="font-size:0.8rem;"></div>
+                    <p class="fw-bold text-dark text-center mb-0">คุณต้องการคีย์เป็น "รถคันใหม่" หรือไม่?</p>
+                </div>
+                <div class="modal-footer d-flex gap-2 border-0 pt-0">
+                    <button class="btn btn-light flex-grow-1 fw-bold border" onclick="duplicateModal.hide(); bikeModal.show();">กลับไปแก้ไข</button>
+                    <button class="btn btn-danger flex-grow-1 fw-bold" onclick="forceSaveBike()">บันทึกซ้ำ (รับซื้อคืน)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modal-bike" tabindex="-1">
+      <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white p-2 px-3 border-0"><h6 class="modal-title fw-bold">ข้อมูลสต็อกรถ</h6><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body p-3 small">
+                <input type="hidden" id="m-rowIdx">
+                <div class="row g-2 mb-2">
+                    <div class="col-12"><label class="x-small fw-bold">1. วันที่ซื้อรถเข้า</label><input type="text" id="m-buyDate" class="form-control form-control-sm date-mask" placeholder="วว/ดด/ปปปป"></div>
+                    <div class="col-4"><label class="x-small fw-bold">2. ทะเบียน</label><input type="text" id="m-plate" class="form-control form-control-sm"></div>
+                    <div class="col-4"><label class="x-small fw-bold">3. เลขถัง</label><input type="text" id="m-cha" class="form-control form-control-sm"></div>
+                    <div class="col-4"><label class="x-small fw-bold">4. เลขเครื่อง</label><input type="text" id="m-eng" class="form-control form-control-sm"></div>
+                    <div class="col-12"><label class="x-small fw-bold">5. แหล่งที่ซื้อ</label><input type="text" id="m-source" class="form-control form-control-sm"></div>
+                    <div class="col-4"><label class="x-small fw-bold">ยี่ห้อ</label><select id="m-brand" class="form-select form-select-sm"><option>HONDA</option><option>YAMAHA</option><option>อื่นๆ</option></select></div>
+                    <div class="col-5"><label class="x-small fw-bold">รุ่นรถ</label><input type="text" id="m-model" class="form-control form-control-sm"></div>
+                    <div class="col-3"><label class="x-small fw-bold">7. ปีรถ</label><input type="number" id="m-year" class="form-control form-control-sm"></div>
+                    <div class="col-4"><label class="x-small fw-bold">6. โฉมรถ</label><input type="text" id="m-appearance" class="form-control form-control-sm"></div>
+                    <div class="col-4"><label class="x-small fw-bold">สีเดิม</label><input type="text" id="m-color" class="form-control form-control-sm"></div>
+                    <div class="col-4"><label class="x-small fw-bold text-primary">ทำสีใหม่เป็น</label><input type="text" id="m-changedColor" class="form-control form-control-sm border-primary"></div>
+                </div>
+
+                <div class="bg-primary bg-opacity-10 p-2 rounded mb-2 border border-primary">
+                    <div class="fw-bold text-primary small mb-1">ทุนรถ (รวมเป็นทุนจมของร้านทันที)</div>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-6"><label class="x-small">8. ทุนซื้อจริง</label><input type="number" id="m-realCost" class="form-control form-control-sm" oninput="calcTotal()"></div>
+                        <div class="col-6"><label class="x-small">9. ค่าซ่อมสะสม (จากอู่)</label><input type="number" id="m-repairReal" class="form-control form-control-sm bg-light" readonly></div>
+                    </div>
+                    <div class="mt-2 border-top pt-2 border-primary border-opacity-50">
+                        <label class="x-small fw-bold text-primary">ค่าใช้จ่ายที่ "รวมเพิ่มในทุนรถ"</label>
+                        <div class="row g-1 mt-1">
+                            <div class="col-8"><input type="text" id="m-inc1N" class="form-control form-control-sm" placeholder="รายการที่ 1"></div><div class="col-4"><input type="number" id="m-inc1P" class="form-control form-control-sm" placeholder="ราคา" oninput="calcTotal()"></div>
+                            <div class="col-8 mt-1"><input type="text" id="m-inc2N" class="form-control form-control-sm" placeholder="รายการที่ 2"></div><div class="col-4 mt-1"><input type="number" id="m-inc2P" class="form-control form-control-sm" placeholder="ราคา" oninput="calcTotal()"></div>
+                            <div class="col-8 mt-1"><input type="text" id="m-inc3N" class="form-control form-control-sm" placeholder="รายการที่ 3"></div><div class="col-4 mt-1"><input type="number" id="m-inc3P" class="form-control form-control-sm" placeholder="ราคา" oninput="calcTotal()"></div>
+                        </div>
+                    </div>
+                    <div class="mt-2 text-end fw-bold text-primary small" id="m-totalReal">รวมต้นทุนจม: ฿0</div>
+                </div>
+
+                <div class="box-deduct">
+                    <div class="box-deduct-title">ค่าใช้จ่ายตอนขาย (หักออกจากกำไร)</div>
+                    <label class="x-small fw-bold text-dark">ค่าโอนจริง</label><input type="number" id="m-transferFee" class="form-control form-control-sm mb-2">
+                    <div class="fw-bold text-danger x-small mb-1">รายการหักอื่นๆ (เช่น เบี้ยปรับล่าช้า)</div>
+                    <div class="row g-1">
+                        <div class="col-8"><input type="text" id="m-ex1N" class="form-control form-control-sm" placeholder="รายการหัก 1"></div><div class="col-4"><input type="number" id="m-ex1P" class="form-control form-control-sm" placeholder="ราคา"></div>
+                        <div class="col-8 mt-1"><input type="text" id="m-ex2N" class="form-control form-control-sm" placeholder="รายการหัก 2"></div><div class="col-4 mt-1"><input type="number" id="m-ex2P" class="form-control form-control-sm" placeholder="ราคา"></div>
+                        <div class="col-8 mt-1"><input type="text" id="m-ex3N" class="form-control form-control-sm" placeholder="รายการหัก 3"></div><div class="col-4 mt-1"><input type="number" id="m-ex3P" class="form-control form-control-sm" placeholder="ราคา"></div>
+                    </div>
+                </div>
+
+                <div class="box-finance">
+                    <div class="box-finance-title">ยอดจัดไฟแนนซ์ (บันทึกไว้ดู)</div>
+                    <div class="row g-1 mb-2">
+                        <div class="col-4"><label class="x-small fw-bold text-dark">CIMB</label><input type="number" id="m-finCIMB" class="form-control form-control-sm"></div>
+                        <div class="col-4"><label class="x-small fw-bold text-dark">ติดล้อ</label><input type="number" id="m-finTidlor" class="form-control form-control-sm"></div>
+                        <div class="col-4"><label class="x-small fw-bold text-dark">อื่นๆ</label><input type="number" id="m-finOther" class="form-control form-control-sm"></div>
+                    </div>
+                    <label class="x-small fw-bold text-primary">ค่าคอมมิชชั่นไฟแนนซ์ (บวกเพิ่มเป็นกำไร)</label>
+                    <input type="number" id="m-saleCommission" class="form-control form-control-sm border-primary text-primary fw-bold">
+                </div>
+
+                <div class="bg-success bg-opacity-10 p-2 rounded mb-2 border border-success">
+                    <div class="fw-bold text-success small mb-1">หน้าร้าน</div>
+                    <div class="row g-1 mb-2">
+                        <div class="col-6"><label class="x-small">ทุนรถหน้าบ้าน (โชว์)</label><input type="number" id="m-showCost" class="form-control form-control-sm"></div>
+                        <div class="col-6"><label class="x-small text-success fw-bold">12. ราคาตั้งขาย</label><input type="number" id="m-targetPrice" class="form-control form-control-sm border-success fw-bold text-success"></div>
+                    </div>
+                </div>
+
+                <div class="row g-2 mb-2 border-top pt-2">
+                    <div class="col-6"><label class="x-small fw-bold text-danger">13. ภาษีหมด</label><input type="text" id="m-taxExp" class="form-control form-control-sm date-mask"></div>
+                    <div class="col-6"><label class="x-small fw-bold text-danger">14. บัตร ปชช หมด</label><input type="text" id="m-idExp" class="form-control form-control-sm date-mask"></div>
+                    <div class="col-6"><label class="x-small fw-bold">15. สถานะรถ</label><select id="m-status" class="form-select form-select-sm"><option>รอส่งซ่อม</option><option>กำลังซ่อม</option><option>พร้อมขาย</option></select></div>
+                    <div class="col-6"><label class="x-small fw-bold">16. เล่มรถ</label><select id="m-bookStatus" class="form-select form-select-sm"><option>อยู่ที่ร้าน</option><option>รอชุดโอน</option></select></div>
+                    <div class="col-12"><label class="x-small fw-bold text-primary">17. ส่งซ่อมอู่</label><input type="text" id="m-repairShop" class="form-control form-control-sm border-primary" placeholder="ระบุชื่ออู่..."></div>
+                    <div class="col-12"><label class="x-small fw-bold">18. หมายเหตุ</label><textarea id="m-stockNote" class="form-control form-control-sm" rows="2"></textarea></div>
+                </div>
+            </div>
+            <div class="modal-footer border-top-0 pt-0">
+                <button class="btn btn-danger btn-sm fw-bold w-25 py-2 shadow-sm" id="btn-delete" style="display:none;" onclick="deleteBike()">🗑️ ลบ</button>
+                <button class="btn btn-primary btn-sm fw-bold flex-grow-1 py-2 shadow-sm" onclick="checkDuplicate()">💾 บันทึกสต็อก</button>
+            </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="modal-sale" tabindex="-1">
+      <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-success text-white p-2 px-3 border-0"><h6 class="modal-title fw-bold">📝 จัดการขายรถ</h6><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body p-3">
+                <input type="hidden" id="s-rowIdx"><input type="hidden" id="s-totalInternal" value="0">
+                <h6 id="s-title" class="fw-bold mb-3 text-center text-primary border-bottom pb-2"></h6>
+                
+                <div id="s-cost-breakdown-container" class="bg-primary bg-opacity-10 p-2 rounded mb-3 border border-primary">
+                    </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-6"><label class="small fw-bold text-success">ราคาตกลงขายจริง</label><input type="number" id="s-price" class="form-control form-control-sm fw-bold text-success" oninput="calcSaleProfit()"></div>
+                    <div class="col-6"><label class="small fw-bold">วันที่ขาย/มัดจำ</label><input type="text" id="s-date" class="form-control form-control-sm date-mask"></div>
+                    <div class="col-12"><label class="small fw-bold">ข้อมูลลูกค้า / เบอร์ติดต่อ</label><input type="text" id="s-customer" class="form-control form-control-sm"></div>
+                </div>
+
+                <div class="box-deduct">
+                    <div class="box-deduct-title">ค่าใช้จ่ายตอนขาย (หักออกจากกำไร)</div>
+                    <label class="x-small fw-bold text-dark">ค่าโอนจริง</label><input type="number" id="s-transferFee" class="form-control form-control-sm mb-2" oninput="calcSaleProfit()">
+                    <div class="fw-bold text-danger x-small mb-1">รายการหักอื่นๆ (เช่น เบี้ยปรับล่าช้า)</div>
+                    <div class="row g-1">
+                        <div class="col-8"><input type="text" id="s-ex1N" class="form-control form-control-sm" placeholder="รายการหัก 1"></div><div class="col-4"><input type="number" id="s-ex1P" class="form-control form-control-sm" placeholder="ราคา" oninput="calcSaleProfit()"></div>
+                        <div class="col-8 mt-1"><input type="text" id="s-ex2N" class="form-control form-control-sm" placeholder="รายการหัก 2"></div><div class="col-4 mt-1"><input type="number" id="s-ex2P" class="form-control form-control-sm" placeholder="ราคา" oninput="calcSaleProfit()"></div>
+                        <div class="col-8 mt-1"><input type="text" id="s-ex3N" class="form-control form-control-sm" placeholder="รายการหัก 3"></div><div class="col-4 mt-1"><input type="number" id="s-ex3P" class="form-control form-control-sm" placeholder="ราคา" oninput="calcSaleProfit()"></div>
+                    </div>
+                </div>
+
+                <div class="box-finance">
+                    <div class="box-finance-title">ยอดจัดไฟแนนซ์ (บันทึกไว้ดู)</div>
+                    <div class="row g-1 mb-2">
+                        <div class="col-4"><label class="x-small fw-bold text-dark">CIMB</label><input type="number" id="s-finCIMB" class="form-control form-control-sm"></div>
+                        <div class="col-4"><label class="x-small fw-bold text-dark">ติดล้อ</label><input type="number" id="s-finTidlor" class="form-control form-control-sm"></div>
+                        <div class="col-4"><label class="x-small fw-bold text-dark">อื่นๆ</label><input type="number" id="s-finOther" class="form-control form-control-sm"></div>
+                    </div>
+                    <label class="x-small fw-bold text-primary">ค่าคอมมิชชั่นไฟแนนซ์ (บวกเพิ่มเป็นกำไร)</label>
+                    <input type="number" id="s-saleCommission" class="form-control form-control-sm border-primary text-primary fw-bold" oninput="calcSaleProfit()">
+                </div>
+                
+                <div class="bg-dark text-white p-2 rounded mb-3 shadow-sm">
+                    <div class="fw-bold small border-bottom border-secondary pb-1 mb-1">🧮 สรุปกำไรสุทธิ (คำนวณอัตโนมัติ)</div>
+                    <div class="row text-center align-items-center">
+                        <div class="col-3 border-end border-secondary"><small class="text-white-50" style="font-size:0.55rem;">รับจริง(รวมคอม)</small><div id="s-calc-revenue" class="fw-bold text-success" style="font-size:0.8rem;">฿0</div></div>
+                        <div class="col-3 border-end border-secondary"><small class="text-white-50" style="font-size:0.55rem;">หักทุนรวมรถ</small><div id="s-calc-cost" class="fw-bold text-warning" style="font-size:0.8rem;">฿0</div></div>
+                        <div class="col-3 border-end border-secondary"><small class="text-white-50" style="font-size:0.55rem;">หักค่าโอน+อื่นๆ</small><div id="s-calc-deduct" class="fw-bold text-danger" style="font-size:0.8rem;">฿0</div></div>
+                        <div class="col-3"><small class="text-white-50" style="font-size:0.55rem;">กำไรสุทธิเป๊ะๆ</small><div id="s-calc-profit" class="fw-bold text-info" style="font-size:0.9rem;">฿0</div></div>
+                    </div>
+                    <div class="text-white-50 text-center mt-1" style="font-size:0.6rem;">* ตัวเลขโดยประมาณ — ระบบจะคำนวณยืนยันอีกครั้งตอนบันทึก</div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top-0 pt-0">
+                <div class="row w-100 g-2 m-0">
+                    <div class="col-6 p-0 pe-1">
+                        <button class="btn btn-info text-white w-100 fw-bold shadow-sm py-2" style="font-size: 0.8rem;" onclick="processSale('รอเคลียร์ไฟแนนซ์')">🏦 บันทึกเข้าไฟแนนซ์</button>
+                    </div>
+                    <div class="col-6 p-0 ps-1">
+                        <button class="btn btn-success w-100 fw-bold shadow-sm py-2" style="font-size: 0.8rem;" onclick="processSale('ขายแล้ว')">✅ บันทึกเข้าบัญชี (จบ)</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="config.js"></script>
+    <script>
+        let allBikes = []; let allRepairs = []; let bikeModal, saleModal, duplicateModal; 
+        
+        let currentFilter = sessionStorage.getItem('inventoryTab') || 'all';
+
+        let pendingPinAction = null; let pinModalInstance = null;
+        function executeWithPin(callback) {
+            if(!pinModalInstance) pinModalInstance = new bootstrap.Modal(document.getElementById('modal-pin'));
+            document.getElementById('global-pin').value = '';
+            pendingPinAction = callback;
+            pinModalInstance.show();
+            setTimeout(() => document.getElementById('global-pin').focus(), 500);
+        }
+        document.getElementById('btn-confirm-pin').addEventListener('click', () => {
+            const pin = document.getElementById('global-pin').value;
+            if(!pin) return alert('กรุณาใส่รหัส PIN 4 หลัก');
+            pinModalInstance.hide();
+            if(pendingPinAction) pendingPinAction(pin);
+        });
+        document.getElementById('global-pin').addEventListener('keypress', (e) => {
+            if(e.key === 'Enter') document.getElementById('btn-confirm-pin').click();
+        });
+
+        window.onload = function() {
+            bikeModal = new bootstrap.Modal(document.getElementById('modal-bike'));
+            saleModal = new bootstrap.Modal(document.getElementById('modal-sale'));
+            duplicateModal = new bootstrap.Modal(document.getElementById('modal-duplicate'));
+            document.querySelectorAll('.date-mask').forEach(input => {
+                input.addEventListener('input', function(e) {
+                    let v = e.target.value.replace(/\D/g, '').slice(0, 8);
+                    if (v.length >= 5) v = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4);
+                    else if (v.length >= 3) v = v.slice(0, 2) + '/' + v.slice(2);
+                    e.target.value = v;
+                });
+            });
+            loadInventory();
+        };
+
+        function toggleSecret(icon) {
+            const container = icon.closest('.col-auto').querySelector('.secret-val');
+            if (container.innerText === '***') {
+                container.innerText = container.getAttribute('data-val'); icon.classList.replace('bi-eye-slash', 'bi-eye');
+            } else {
+                container.innerText = '***'; icon.classList.replace('bi-eye', 'bi-eye-slash');
+            }
+        }
+
+        async function loadInventory() {
+            try {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 15000);
+                const res = await fetch(`${API_URL}?action=getMasterData`, { signal: controller.signal });
+                clearTimeout(timeout);
+                const data = await res.json();
+                allBikes = data.bikes || [];
+                allRepairs = data.repairs || [];
+                filterInventory(currentFilter);
+            } catch(e) {
+                document.getElementById('list-inventory').innerHTML =
+                    '<div class="alert alert-danger d-flex justify-content-between align-items-center m-2" role="alert">' +
+                    '<span><i class="bi bi-wifi-off me-2"></i>โหลดข้อมูลไม่ได้ กรุณาตรวจสอบสัญญาณหรือลองใหม่</span>' +
+                    '<button class="btn btn-sm btn-danger fw-bold" onclick="location.reload()">ลองใหม่</button></div>';
+            }
+            document.getElementById('loader').style.display = 'none';
+        }
+
+        function filterInventory(type) {
+            currentFilter = type;
+            sessionStorage.setItem('inventoryTab', type);
+            
+            document.querySelectorAll('.tab-item').forEach(btn => btn.classList.remove('active'));
+            let tabId = 'tab-all';
+            if(type==='รอส่งซ่อม') tabId = 'tab-wait'; 
+            if(type==='กำลังซ่อม') tabId = 'tab-repair'; 
+            if(type==='พร้อมขาย') tabId = 'tab-ready'; 
+            if(type==='ไม่พร้อมขาย') tabId = 'tab-notready'; 
+            document.getElementById(tabId).classList.add('active');
+            
+            const q = document.getElementById('search').value.toLowerCase();
+            let html = '';
+            
+            allBikes.filter(b => b.saleStatus === 'สต็อก').forEach(b => {
+                const searchTxt = `${b.plate||''} ${b.model||''} ${b.cha||''}`.toLowerCase();
+                
+                const matchType = (type === 'all') || 
+                                  (type === 'ไม่พร้อมขาย' && (b.status === 'รอส่งซ่อม' || b.status === 'กำลังซ่อม')) || 
+                                  (b.status === type);
+
+                if(searchTxt.includes(q) && matchType) {
+                    let statusColor = 'bg-danger';
+                    if(b.status === 'พร้อมขาย') statusColor = 'bg-success'; if(b.status === 'กำลังซ่อม') statusColor = 'bg-warning text-dark';
+                    const colorShow = b.changedColor ? `<span class="text-primary">(ทำสี: ${b.changedColor})</span>` : (b.color||'-');
+
+                    let shopBadge = '';
+                    if(b.status === 'รอส่งซ่อม' || b.status === 'กำลังซ่อม') {
+                        const shopName = b.repairShop ? b.repairShop : 'ยังไม่ระบุอู่';
+                        shopBadge = ` | อู่: <span class="text-primary fw-bold">${shopName}</span>`;
+                    }
+
+                    // 💡 ทุนหน้าบ้าน (โชว์) + ค่าซ่อมจริง
+                    const safeTotalCost = (b.showCost||0) + (b.repairSum||0);
+
+                    html += `<div class="card-bike border-start border-5 ${b.status==='พร้อมขาย'?'border-success':'border-warning'}">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="d-flex align-items-start">
+                        <div class="fw-bold text-dark" style="font-size: 0.85rem;">${b.plate || '-'} ${b.brand||''} ${b.model||''} ปี ${b.year||''} | สี: ${colorShow}</div>
+                            </div>
+                            <span class="badge ${statusColor} ms-1" style="font-size: 0.6rem; white-space:nowrap;">${b.status}</span>
+                        </div>
+                        <div class="mt-1" style="font-size: 0.72rem; color: #666; padding-left: 28px;">
+                            เลขถัง: ${b.cha || '-'} | ภาษี: <span class="text-danger fw-bold">${b.taxExp || '-'}</span> | บัตร: <span class="text-danger fw-bold">${b.idExp || '-'}</span>${shopBadge}
+                            ${b.stockNote ? `<br><span class="text-warning fw-bold"><i class="bi bi-sticky"></i> ${b.stockNote}</span>` : ''}
+                        </div>
+                        <div class="row g-0 mt-2 p-2 bg-light rounded text-center align-items-center" style="font-size: 0.75rem;">
+                            <div class="col"><div class="text-muted" style="font-size:0.55rem;">ทุนหน้าบ้าน</div><div class="fw-bold">฿${(b.showCost||0).toLocaleString()}</div></div>
+                            <div class="col border-start"><div class="text-muted" style="font-size:0.55rem;">ค่าซ่อม</div><div class="fw-bold text-danger">฿${(b.repairSum||0).toLocaleString()}</div></div>
+                            
+                            <div class="col border-start"><div class="text-muted" style="font-size:0.55rem;">รวม</div><div class="fw-bold text-primary">฿${safeTotalCost.toLocaleString()}</div></div>
+                            
+                            <div class="col border-start"><div class="text-muted" style="font-size:0.55rem;">ราคาตั้งขาย</div><div class="fw-bold text-success" style="font-size:0.85rem;">฿${(b.targetPrice||0).toLocaleString()}</div></div>
+                            <div class="col-auto border-start ps-2 pe-1"><div class="text-muted" style="font-size:0.55rem;">อื่นๆ <i class="bi bi-eye-slash ms-1" style="cursor:pointer;" onclick="toggleSecret(this)"></i></div>
+                                <div class="fw-bold text-secondary secret-val" data-val="฿${(b.realCost||0).toLocaleString()}" style="font-size:0.8rem;">***</div>
+                            </div>
+                        </div>
+                        
+                        <div class="d-flex gap-2 mt-2">
+                            <button class="btn btn-outline-primary btn-sm flex-grow-1 fw-bold" onclick="openEdit(${b.rowIdx})"><i class="bi bi-pencil"></i> แก้ไขรถ</button>
+                            <button class="btn btn-success btn-sm flex-grow-1 fw-bold" onclick="openSaleModal(${b.rowIdx})">💰 จัดการขาย</button>
+                        </div>
+                    </div>`;
+                }
+            });
+            document.getElementById('list-inventory').innerHTML = html || '<p class="text-center p-5 text-muted">ไม่มีรถในหมวดนี้</p>';
+        }
+
+        function calcTotal() {
+            const getVal = (id) => { const el = document.getElementById(id); return el ? Number(el.value) || 0 : 0; };
+            const repair = getVal('m-repairReal'); const real = getVal('m-realCost'); const inc = getVal('m-inc1P') + getVal('m-inc2P') + getVal('m-inc3P');
+            const totalEl = document.getElementById('m-totalReal'); if(totalEl) totalEl.innerText = `รวมต้นทุนจม: ฿${(real + repair + inc).toLocaleString()}`;
+        }
+
+        function calcSaleProfit() {
+            const getVal = (id) => Number(document.getElementById(id).value) || 0;
+            const soldPrice = getVal('s-price'); const comm = getVal('s-saleCommission'); const transferFee = getVal('s-transferFee');
+            const ex1 = getVal('s-ex1P'); const ex2 = getVal('s-ex2P'); const ex3 = getVal('s-ex3P'); const totalInternal = getVal('s-totalInternal'); 
+            const revenue = soldPrice + comm; const deduct = transferFee + ex1 + ex2 + ex3; const profit = revenue - totalInternal - deduct;
+            
+            document.getElementById('s-calc-revenue').innerText = `฿${revenue.toLocaleString()}`; document.getElementById('s-calc-cost').innerText = `฿${totalInternal.toLocaleString()}`;
+            document.getElementById('s-calc-deduct').innerText = `฿${deduct.toLocaleString()}`; document.getElementById('s-calc-profit').innerText = `฿${profit.toLocaleString()}`;
+        }
+
+        function openEdit(rowIdx) {
+            const b = allBikes.find(x => x.rowIdx === rowIdx); if(!b) return;
+            document.getElementById('m-rowIdx').value = b.rowIdx;
+            const fields = ['buyDate','plate','brand','model','appearance','color','changedColor','year','cha','eng','source','realCost','showCost','targetPrice','taxExp','idExp','status','bookStatus','repairShop','stockNote','inc1N','inc1P','inc2N','inc2P','inc3N','inc3P','transferFee','ex1N','ex1P','ex2N','ex2P','ex3N','ex3P','finCIMB','finTidlor','finOther','saleCommission'];
+            fields.forEach(id => { const el = document.getElementById('m-'+id); if(el) el.value = b[id] !== undefined ? b[id] : ''; });
+            const repReal = document.getElementById('m-repairReal'); if(repReal) repReal.value = b.repairSum || 0;
+            calcTotal(); document.getElementById('btn-delete').style.display = 'block'; bikeModal.show();
+        }
+
+        function checkDuplicate() {
+            const rowIdxInput = document.getElementById('m-rowIdx').value;
+            const cleanStr = (str) => { let s = (str || '').replace(/[\s\-\_]/g, '').toLowerCase(); return s.length > 2 ? s : ''; };
+            const inputPlate = cleanStr(document.getElementById('m-plate').value);
+            const inputCha = cleanStr(document.getElementById('m-cha').value);
+            const inputEng = cleanStr(document.getElementById('m-eng').value);
+
+            let duplicateList = [];
+            for (let b of allBikes) {
+                if (rowIdxInput && String(b.rowIdx) === String(rowIdxInput)) continue; 
+                let matchTypes = [];
+                if (inputPlate && cleanStr(b.plate) === inputPlate) matchTypes.push('ทะเบียน');
+                if (inputCha && cleanStr(b.cha) === inputCha) matchTypes.push('เลขถัง');
+                if (inputEng && cleanStr(b.eng) === inputEng) matchTypes.push('เลขเครื่อง');
+
+                if (matchTypes.length > 0) {
+                    let statusText = b.saleStatus === 'ขายแล้ว' ? 'ขายไปแล้ว' : (b.saleStatus === 'รอเคลียร์ไฟแนนซ์' ? 'อยู่แผนกบัญชี' : b.status);
+                    duplicateList.push(`<div class="border-bottom pb-1 mb-1"><b>${b.plate || 'ไม่มีป้าย'}</b> ${b.model||''}<br><span class="text-danger fw-bold">ซ้ำ: ${matchTypes.join(', ')}</span> <span class="text-muted">(สถานะ: ${statusText})</span></div>`);
+                }
+            }
+
+            if (duplicateList.length > 0) {
+                document.getElementById('duplicate-list').innerHTML = duplicateList.join('');
+                bikeModal.hide(); duplicateModal.show();
+            } else { proceedSaveBike(); }
+        }
+
+        function forceSaveBike() { duplicateModal.hide(); proceedSaveBike(); }
+
+        function proceedSaveBike() {
+            executeWithPin(async (pin) => {
+                const payload = { action: document.getElementById('m-rowIdx').value ? 'updateBike' : 'saveBike', pin: pin };
+                const fields = ['rowIdx','buyDate','plate','brand','model','appearance','color','changedColor','year','cha','eng','source','realCost','showCost','targetPrice','taxExp','idExp','status','bookStatus','repairShop','stockNote','inc1N','inc1P','inc2N','inc2P','inc3N','inc3P','transferFee','ex1N','ex1P','ex2N','ex2P','ex3N','ex3P','finCIMB','finTidlor','finOther','saleCommission'];
+                fields.forEach(id => { const el = document.getElementById('m-'+id); if(el) payload[id] = el.value; });
+                
+                document.getElementById('loader').style.display = 'flex';
+                const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+                const result = await res.json();
+                if(result.status === 'error') { alert(result.message); document.getElementById('loader').style.display = 'none'; bikeModal.show(); } 
+                else { location.reload(); }
+            });
+        }
+
+        function openSaleModal(rowIdx) {
+            const b = allBikes.find(x => x.rowIdx === rowIdx);
+            document.getElementById('s-rowIdx').value = rowIdx; 
+            document.getElementById('s-title').innerText = (b.plate || '') + " " + (b.model || '');
+            
+            let costHtml = `<div class="fw-bold text-primary small mb-1">ทุนรถ (รวมเป็นทุนจมของร้านทันที)</div>
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-6"><label class="x-small text-muted mb-0">8. ทุนซื้อจริง</label><div class="fw-bold">฿${(b.realCost||0).toLocaleString()}</div></div>
+                <div class="col-6"><label class="x-small text-muted mb-0">9. ค่าซ่อมสะสม (อู่)</label><div class="fw-bold text-danger">฿${(b.repairSum||0).toLocaleString()}</div></div>
+            </div>
+            <div class="border-top pt-2 border-primary border-opacity-50"><label class="x-small fw-bold text-primary mb-1">ค่าใช้จ่ายที่ "รวมเพิ่มในทุนรถ"</label>`;
+            if(b.inc1N || b.inc2N || b.inc3N) {
+                if(b.inc1N) costHtml += `<div class="d-flex justify-content-between x-small"><span>${b.inc1N}</span><span>฿${(b.inc1P||0).toLocaleString()}</span></div>`;
+                if(b.inc2N) costHtml += `<div class="d-flex justify-content-between x-small"><span>${b.inc2N}</span><span>฿${(b.inc2P||0).toLocaleString()}</span></div>`;
+                if(b.inc3N) costHtml += `<div class="d-flex justify-content-between x-small"><span>${b.inc3N}</span><span>฿${(b.inc3P||0).toLocaleString()}</span></div>`;
+            } else { costHtml += `<div class="x-small text-muted">- ไม่มี -</div>`; }
+            costHtml += `</div><div class="mt-2 text-end fw-bold text-primary small">รวมต้นทุนจม: ฿${(b.totalInternal||0).toLocaleString()}</div>`;
+            document.getElementById('s-cost-breakdown-container').innerHTML = costHtml;
+
+            document.getElementById('s-price').value = b.soldPrice || b.targetPrice || 0;
+            const t = new Date(); document.getElementById('s-date').value = b.saleDate || `${String(t.getDate()).padStart(2,'0')}/${String(t.getMonth()+1).padStart(2,'0')}/${t.getFullYear()+543}`;
+            document.getElementById('s-customer').value = b.customerDetail || '';
+            document.getElementById('s-transferFee').value = b.transferFee || 0; document.getElementById('s-ex1N').value = b.ex1N || ''; document.getElementById('s-ex1P').value = b.ex1P || 0;
+            document.getElementById('s-ex2N').value = b.ex2N || ''; document.getElementById('s-ex2P').value = b.ex2P || 0; document.getElementById('s-ex3N').value = b.ex3N || ''; document.getElementById('s-ex3P').value = b.ex3P || 0;
+            document.getElementById('s-finCIMB').value = b.finCIMB || 0; document.getElementById('s-finTidlor').value = b.finTidlor || 0; document.getElementById('s-finOther').value = b.finOther || 0; document.getElementById('s-saleCommission').value = b.saleCommission || 0;
+            
+            calcSaleProfit(); saleModal.show();
+        }
+
+        function processSale(statusType) {
+            executeWithPin(async (pin) => {
+                const payload = { 
+                    action: 'updateSale', saleStatus: statusType, pin: pin, rowIdx: document.getElementById('s-rowIdx').value, soldPrice: document.getElementById('s-price').value, saleDate: document.getElementById('s-date').value, customerDetail: document.getElementById('s-customer').value, 
+                    prbStatus: 'รอดำเนินการ', taxStatus: 'รอดำเนินการ', bookTransferStatus: 'รอดำเนินการ', transferTo: '', transferDate: '',
+                    transferFee: document.getElementById('s-transferFee').value, ex1N: document.getElementById('s-ex1N').value, ex1P: document.getElementById('s-ex1P').value, ex2N: document.getElementById('s-ex2N').value, ex2P: document.getElementById('s-ex2P').value, ex3N: document.getElementById('s-ex3N').value, ex3P: document.getElementById('s-ex3P').value,
+                    finCIMB: document.getElementById('s-finCIMB').value, finTidlor: document.getElementById('s-finTidlor').value, finOther: document.getElementById('s-finOther').value, saleCommission: document.getElementById('s-saleCommission').value
+                };
+                document.getElementById('loader').style.display = 'flex';
+                const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+                const result = await res.json();
+                if(result.status === 'error') { alert(result.message); document.getElementById('loader').style.display = 'none'; } 
+                else { location.reload(); }
+            });
+        }
+
+        function openBikeModal() { 
+            document.getElementById('m-rowIdx').value = ""; document.getElementById('btn-delete').style.display = 'none'; 
+            document.querySelectorAll('.modal-body input, .modal-body textarea').forEach(i=>i.value=''); 
+            document.getElementById('m-status').value='รอส่งซ่อม'; document.getElementById('m-bookStatus').value='อยู่ที่ร้าน'; 
+            calcTotal(); bikeModal.show(); 
+        }
+        
+        function deleteBike() { 
+            if(!confirm('⚠️ ยืนยันการลบรถคันนี้?\n\nกด "ตกลง/OK" เพื่อลบถาวร (กู้คืนไม่ได้)')) return; 
+            executeWithPin(async (pin) => {
+                document.getElementById('loader').style.display = 'flex'; 
+                const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'deleteBike', rowIdx: document.getElementById('m-rowIdx').value, pin: pin }) }); 
+                const result = await res.json();
+                if(result.status === 'error') { alert(result.message); document.getElementById('loader').style.display = 'none'; } 
+                else { location.reload(); }
+            });
+        }
+    </script>
+</body>
+</html>

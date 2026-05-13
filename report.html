@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>รายงาน - MOTOR MASTER</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body { background: #f0f2f5; font-family: 'Sarabun', sans-serif; padding-bottom: 90px; }
+        .nav-header { background: white; padding: 15px; border-bottom: 1px solid #dee2e6; box-shadow: 0 2px 5px rgba(0,0,0,0.05); position: sticky; top: 0; z-index: 1000; }
+        .report-box { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        
+        .nav-bottom { position: fixed; bottom: 0; width: 100%; background: white; border-top: 1px solid #dee2e6; display: flex; justify-content: space-around; padding: 8px 0; z-index: 1040; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); }
+        .nav-btn { border: none; background: none; font-weight: bold; color: #6c757d; font-size: 0.75rem; text-decoration: none; text-align: center; width: 20%; transition: 0.2s; } 
+        .nav-btn.active { color: #0d6efd; }
+        .nav-btn i { font-size: 1.3rem; display: block; margin-bottom: 2px; }
+
+        table { font-size: 0.85rem; width: 100%; border-collapse: collapse; }
+        th { background-color: #f8f9fa; border: 1px solid #dee2e6; padding: 8px; text-align: center; }
+        td { border: 1px solid #dee2e6; padding: 8px; vertical-align: middle; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+        
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; margin: 0; padding: 0; }
+            .report-box { box-shadow: none; border: none; padding: 0; margin: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div class="nav-header d-flex justify-content-between align-items-center no-print">
+        <h5 class="fw-bold m-0 text-primary"><i class="bi bi-file-earmark-bar-graph-fill"></i> ศูนย์รวมรายงาน</h5>
+        <button class="btn btn-dark fw-bold px-3 shadow-sm btn-sm" onclick="window.print()"><i class="bi bi-printer"></i> ปริ้นท์</button>
+    </div>
+
+    <div class="container mt-3">
+        <div class="row g-2 mb-3 no-print">
+            <div class="col-12">
+                <label class="fw-bold small text-muted">เลือกประเภทรายงาน</label>
+                <select id="report-type" class="form-select border-primary shadow-sm fw-bold" onchange="buildReport()">
+                    <option value="stock">1. 📦 รายงานสรุปตามที่ลง (เหมือนสต็อก)</option>
+                    <option value="repairing">2. 🛠️ รายงานสรุปรถที่กำลังซ่อมอยู่</option>
+                    <option value="ready_fake">3. 🟢 รายงานสินค้าพร้อมขาย (ทุนโชว์หน้าร้าน) แยกตามรุ่น</option>
+                    <option value="ready_real">4. 🔴 รายงานสินค้าพร้อมขาย (ทุนจริง/เถ้าแก่) แยกตามรุ่น</option>
+                    <option value="sales">5. 💰 รายงานยอดขายและกำไรสุทธิ (รายเดือน)</option>
+                </select>
+            </div>
+            <div class="col-12" id="month-filter-box" style="display:none;">
+                <select id="report-month" class="form-select border-success shadow-sm" onchange="buildReport()"></select>
+            </div>
+        </div>
+
+        <div class="report-box" id="print-area">
+            <div class="text-center mb-4">
+                <h5 class="fw-bold" id="r-title">รายงาน MOTOR MASTER</h5>
+                <div class="text-muted small" id="r-subtitle">วันที่พิมพ์: -</div>
+            </div>
+            <div id="r-content">
+                <div class="text-center p-5 text-muted"><div class="spinner-border text-primary mb-2"></div><br>กำลังประมวลผลข้อมูล...</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="nav-bottom no-print">
+        <a href="index.html" class="nav-btn"><i class="bi bi-house-door"></i>หน้าแรก</a>
+        <a href="inventory.html" class="nav-btn"><i class="bi bi-box-seam"></i>สต็อก</a>
+        <a href="repair.html" class="nav-btn"><i class="bi bi-tools"></i>อู่ซ่อม</a>
+        <a href="finance.html" class="nav-btn"><i class="bi bi-wallet2"></i>บัญชี</a>
+        <a href="report.html" class="nav-btn active"><i class="bi bi-file-earmark-bar-graph-fill"></i>รายงาน</a>
+    </div>
+
+    <script src="config.js"></script>
+    <script>
+        let globalData = null;
+
+        window.onload = async function() {
+            document.getElementById('r-subtitle').innerText = `พิมพ์เมื่อ: ${new Date().toLocaleDateString('th-TH')} เวลา ${new Date().toLocaleTimeString('th-TH')}`;
+            try {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 15000);
+                const res = await fetch(`${API_URL}?action=getMasterData`, { signal: controller.signal });
+                clearTimeout(timeout);
+                globalData = await res.json();
+            
+                let months = new Set();
+                globalData.bikes.filter(b => b.saleStatus === 'ขายแล้ว' && b.saleDate).forEach(b => {
+                    let p = b.saleDate.split('/');
+                    if(p.length === 3) months.add(`${p[1]}/${p[2]}`);
+                });
+                let mOptions = '<option value="all">-- พิมพ์ยอดขายรวมทั้งหมด --</option>';
+                Array.from(months).sort().reverse().forEach(m => mOptions += `<option value="${m}">เฉพาะเดือน ${m}</option>`);
+                document.getElementById('report-month').innerHTML = mOptions;
+                buildReport();
+            } catch(e) {
+                document.getElementById('r-content').innerHTML =
+                    '<div class="alert alert-danger d-flex justify-content-between align-items-center" role="alert">' +
+                    '<span><i class="bi bi-wifi-off me-2"></i>โหลดข้อมูลไม่ได้ กรุณาตรวจสอบสัญญาณหรือลองใหม่</span>' +
+                    '<button class="btn btn-sm btn-danger fw-bold" onclick="location.reload()">ลองใหม่</button></div>';
+            }
+        };
+
+        function buildReport() {
+            if(!globalData) return;
+            const type = document.getElementById('report-type').value;
+            document.getElementById('month-filter-box').style.display = (type === 'sales') ? 'block' : 'none';
+            
+            if(type === 'stock') renderStockReport();
+            else if(type === 'repairing') renderRepairingReport();
+            else if(type === 'ready_fake') renderReadyGrouped('fake');
+            else if(type === 'ready_real') renderReadyGrouped('real');
+            else if(type === 'sales') renderSalesReport();
+        }
+
+        // 1. รายงานสรุปสต็อกรวม (เฉพาะรถในลานจอด)
+        function renderStockReport() {
+            document.getElementById('r-title').innerText = "📦 1. รายงานสรุปตามที่ลง (เหมือนหน้าสต็อก)";
+            const bikes = globalData.bikes.filter(b => b.saleStatus === 'สต็อก' || !b.saleStatus);
+            let html = `<table><thead><tr><th>ทะเบียน/เลขถัง</th><th>รุ่น/สี</th><th>สถานะ</th><th class="text-right">ทุนจมปัจจุบัน</th></tr></thead><tbody>`;
+            let totalCost = 0;
+            bikes.forEach((b, i) => {
+                html += `<tr>
+                <td><b>${b.plate || '-'}</b><br><span style="font-size:0.7rem; color:#666;">${b.cha||'-'}</span></td>
+                <td>${b.brand||''} ${b.model||''}<br><span style="font-size:0.7rem; color:#666;">${b.changedColor || b.color || '-'}</span></td>
+                <td class="text-center">${b.status}</td><td class="text-right fw-bold text-dark">฿${(b.totalInternal||0).toLocaleString()}</td></tr>`;
+                totalCost += b.totalInternal;
+            });
+            html += `</tbody><tfoot><tr class="fw-bold bg-light"><td colspan="3" class="text-right">รวมสต็อกทั้งหมด (${bikes.length} คัน)</td><td class="text-right text-danger">฿${totalCost.toLocaleString()}</td></tr></tfoot></table>`;
+            document.getElementById('r-content').innerHTML = html;
+        }
+
+        // 2. รายงานรถกำลังซ่อม
+        function renderRepairingReport() {
+            document.getElementById('r-title').innerText = "🛠️ 2. รายงานสรุปรถที่กำลังซ่อมอยู่";
+            const bikes = globalData.bikes.filter(b => b.saleStatus === 'สต็อก' && (b.status === 'รอส่งซ่อม' || b.status === 'กำลังซ่อม'));
+            let html = `<table><thead><tr><th>ทะเบียน/รุ่นรถ</th><th>สถานะ</th><th class="text-right">ทุนรถ</th><th class="text-right">ค่าซ่อมที่โดนไปแล้ว</th></tr></thead><tbody>`;
+            let totalRepair = 0; let totalInternal = 0;
+            bikes.forEach(b => {
+                const baseCost = (b.totalInternal||0) - (b.repairSum||0);
+                html += `<tr>
+                <td><b>${b.plate || '-'}</b><br><span style="font-size:0.75rem;">${b.model||''}</span></td>
+                <td class="text-center"><span class="badge bg-warning text-dark">${b.status}</span></td>
+                <td class="text-right">฿${baseCost.toLocaleString()}</td>
+                <td class="text-right text-danger fw-bold">฿${(b.repairSum||0).toLocaleString()}</td></tr>`;
+                totalRepair += b.repairSum; totalInternal += b.totalInternal;
+            });
+            html += `</tbody><tfoot><tr class="fw-bold bg-light"><td colspan="3" class="text-right">รวมค่าซ่อมที่จมไปกับอู่ขณะนี้ (${bikes.length} คัน)</td><td class="text-right text-danger h6 m-0">฿${totalRepair.toLocaleString()}</td></tr></tfoot></table>`;
+            document.getElementById('r-content').innerHTML = html;
+        }
+
+        // 3. & 4. รายงานรถพร้อมขาย แยกกลุ่มตามรุ่น (ทุนหลอก / ทุนจริง)
+        function renderReadyGrouped(costType) {
+            const isFake = costType === 'fake';
+            const titleIcon = isFake ? '🟢' : '🔴';
+            const titleText = isFake ? 'แบบมีทุนหลอกที่รวมราคาซ่อมแล้ว' : 'แบบมีทุนจริงที่รวมราคาซ่อมแล้ว';
+            document.getElementById('r-title').innerText = `${titleIcon} รายงานสินค้าพร้อมขาย ${titleText} (แยกตามรุ่น)`;
+
+            let bikes = globalData.bikes.filter(b => b.saleStatus === 'สต็อก' && b.status === 'พร้อมขาย');
+            
+            let groups = {};
+            bikes.forEach(b => {
+                let key = `${b.brand || 'ไม่ระบุ'} ${b.model || 'ไม่ระบุรุ่น'}`.trim();
+                if(!groups[key]) groups[key] = [];
+                groups[key].push(b);
+            });
+
+            let html = '';
+            let grandTotalCost = 0;
+            let grandTotalTarget = 0;
+
+            Object.keys(groups).sort().forEach(groupName => {
+                html += `<h6 class="fw-bold mt-4 text-primary border-bottom pb-1"><i class="bi bi-tags-fill"></i> ${groupName} <span class="badge bg-secondary">${groups[groupName].length} คัน</span></h6>`;
+                html += `<table><thead><tr><th>ทะเบียน</th><th>สี/ปี</th><th class="text-right">ต้นทุน ${isFake?'(หน้าร้าน)':'(จริง)'}</th><th class="text-right">ราคาตั้งขาย</th></tr></thead><tbody>`;
+                
+                let subCost = 0; let subTarget = 0;
+                
+                groups[groupName].forEach(b => {
+                    // 💡 หัวใจสำคัญ: ทุนหลอก = (ทุนโชว์หน้าบ้าน + ค่าซ่อม) | ทุนจริง = ทุนจมรวมทั้งหมด
+                    let cost = isFake ? ((b.showCost||0) + (b.repairSum||0)) : (b.totalInternal||0);
+                    html += `<tr>
+                        <td><b>${b.plate||'-'}</b></td>
+                        <td class="text-center">${b.changedColor||b.color||'-'} / ${b.year||'-'}</td>
+                        <td class="text-right fw-bold ${isFake ? 'text-dark' : 'text-danger'}">฿${cost.toLocaleString()}</td>
+                        <td class="text-right text-success fw-bold">฿${(b.targetPrice||0).toLocaleString()}</td>
+                    </tr>`;
+                    subCost += cost; subTarget += (b.targetPrice||0);
+                });
+                
+                html += `</tbody><tfoot><tr class="bg-light fw-bold" style="font-size:0.8rem;">
+                    <td colspan="2" class="text-right text-muted">รวมรุ่น ${groupName}</td>
+                    <td class="text-right ${isFake ? '' : 'text-danger'}">฿${subCost.toLocaleString()}</td>
+                    <td class="text-right text-success">฿${subTarget.toLocaleString()}</td>
+                </tr></tfoot></table>`;
+                
+                grandTotalCost += subCost; grandTotalTarget += subTarget;
+            });
+
+            if(Object.keys(groups).length > 0) {
+                html += `<div class="mt-4 p-3 bg-dark text-white rounded text-center shadow-sm">
+                    <h6 class="fw-bold mb-2">สรุปรถพร้อมขายทั้งหมด (${bikes.length} คัน)</h6>
+                    <div class="row">
+                        <div class="col-6 border-end border-secondary">รวมต้นทุน${isFake?'โชว์':'จริง'}: <br><b class="${isFake?'text-warning':'text-danger'} h5 m-0">฿${grandTotalCost.toLocaleString()}</b></div>
+                        <div class="col-6">รวมราคาตั้งขาย: <br><b class="text-success h5 m-0">฿${grandTotalTarget.toLocaleString()}</b></div>
+                    </div>
+                </div>`;
+            } else {
+                html = '<div class="text-center p-5 text-muted">ไม่มีสินค้าพร้อมขายในสต็อกขณะนี้</div>';
+            }
+
+            document.getElementById('r-content').innerHTML = html;
+        }
+
+        // 5. รายงานยอดขาย
+        function renderSalesReport() {
+            const filterMonth = document.getElementById('report-month').value;
+            let title = "💰 5. รายงานยอดขายและกำไรสุทธิ";
+            if(filterMonth !== 'all') title += `\n(ประจำเดือน ${filterMonth})`;
+            document.getElementById('r-title').innerText = title;
+
+            let bikes = globalData.bikes.filter(b => b.saleStatus === 'ขายแล้ว');
+            if(filterMonth !== 'all') bikes = bikes.filter(b => { let p = (b.saleDate||'').split('/'); return (p.length === 3 && `${p[1]}/${p[2]}` === filterMonth); });
+
+            let html = `<table><thead><tr><th>วันที่ขาย</th><th>ทะเบียน/รุ่น</th><th class="text-right">ต้นทุนจริง</th><th class="text-right">ยอดรับ(รวมคอม)</th><th class="text-right">กำไรสุทธิ</th></tr></thead><tbody>`;
+            let sumCost = 0; let sumRevenue = 0; let sumProfit = 0;
+            bikes.forEach(b => {
+                const revenue = (b.soldPrice||0) + (b.saleCommission||0);
+                html += `<tr><td class="text-center">${b.saleDate||'-'}</td><td><b>${b.plate || '-'}</b><br><span style="font-size:0.75rem;">${b.model||''}</span></td>
+                <td class="text-right text-danger">฿${(b.totalInternal||0).toLocaleString()}</td>
+                <td class="text-right fw-bold text-dark">฿${revenue.toLocaleString()}</td><td class="text-right text-success fw-bold">฿${(b.profit||0).toLocaleString()}</td></tr>`;
+                sumCost += b.totalInternal; sumRevenue += revenue; sumProfit += b.profit;
+            });
+            html += `</tbody><tfoot><tr class="fw-bold bg-light"><td colspan="2" class="text-right">ยอดสรุปรวม (${bikes.length} คัน)</td><td class="text-right text-danger">฿${sumCost.toLocaleString()}</td><td class="text-right fw-bold">฿${sumRevenue.toLocaleString()}</td><td class="text-right text-success fw-bold" style="font-size:1.1rem;">฿${sumProfit.toLocaleString()}</td></tr></tfoot></table>`;
+            document.getElementById('r-content').innerHTML = html;
+        }
+    </script>
+</body>
+</html>
