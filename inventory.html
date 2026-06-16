@@ -38,7 +38,7 @@
 
     <div class="container">
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <input type="text" id="search" class="form-control form-control-sm w-75 shadow-sm" placeholder="🔍 ทะเบียน/รุ่น/เลขถัง..." onkeyup="filterInventory(currentFilter)">
+            <input type="text" id="search" class="form-control form-control-sm w-75 shadow-sm" placeholder="🔍 ค้นหา ทะเบียน/รุ่น/ปี/สี..." onkeyup="filterInventory(currentFilter)">
             <button class="btn btn-primary btn-sm rounded-pill fw-bold px-3 shadow-sm" onclick="openBikeModal('add')">+ เพิ่มรถ</button>
         </div>
         <div id="list-inventory"></div>
@@ -215,7 +215,6 @@
                         <div class="col-3 border-end border-secondary"><small class="text-white-50" style="font-size:0.55rem;">หักค่าโอน+อื่นๆ</small><div id="s-calc-deduct" class="fw-bold text-danger" style="font-size:0.8rem;">฿0</div></div>
                         <div class="col-3"><small class="text-white-50" style="font-size:0.55rem;">กำไรสุทธิเป๊ะๆ</small><div id="s-calc-profit" class="fw-bold text-info" style="font-size:0.9rem;">฿0</div></div>
                     </div>
-                    <div class="text-white-50 text-center mt-1" style="font-size:0.6rem;">* ตัวเลขโดยประมาณ — ระบบจะคำนวณยืนยันอีกครั้งตอนบันทึก</div>
                 </div>
             </div>
 
@@ -234,8 +233,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="config.js"></script>
     <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbyoFOD4-wunr3zVSXDwbF4dFArNwvEw1ZN1AqqzZyN8hvfzrqzcWDk_kaDexJ9x2-M/exec";
         let allBikes = []; let allRepairs = []; let bikeModal, saleModal, duplicateModal; 
         
         let currentFilter = sessionStorage.getItem('inventoryTab') || 'all';
@@ -284,20 +283,12 @@
 
         async function loadInventory() {
             try {
-                const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 15000);
-                const res = await fetch(`${API_URL}?action=getMasterData`, { signal: controller.signal });
-                clearTimeout(timeout);
+                const res = await fetch(`${API_URL}?action=getMasterData`);
                 const data = await res.json();
                 allBikes = data.bikes || [];
                 allRepairs = data.repairs || [];
                 filterInventory(currentFilter);
-            } catch(e) {
-                document.getElementById('list-inventory').innerHTML =
-                    '<div class="alert alert-danger d-flex justify-content-between align-items-center m-2" role="alert">' +
-                    '<span><i class="bi bi-wifi-off me-2"></i>โหลดข้อมูลไม่ได้ กรุณาตรวจสอบสัญญาณหรือลองใหม่</span>' +
-                    '<button class="btn btn-sm btn-danger fw-bold" onclick="location.reload()">ลองใหม่</button></div>';
-            }
+            } catch(e) {}
             document.getElementById('loader').style.display = 'none';
         }
 
@@ -317,7 +308,8 @@
             let html = '';
             
             allBikes.filter(b => b.saleStatus === 'สต็อก').forEach(b => {
-                const searchTxt = `${b.plate||''} ${b.model||''} ${b.cha||''}`.toLowerCase();
+                // 💡 อัปเดตตัวแปรค้นหาให้เก็บข้อมูลครบทุกอย่าง เพื่อให้หาเจอทุกคำ!
+                const searchTxt = `${b.plate||''} ${b.model||''} ${b.brand||''} ${b.cha||''} ${b.eng||''} ${b.year||''} ${b.appearance||''} ${b.color||''} ${b.changedColor||''}`.toLowerCase();
                 
                 const matchType = (type === 'all') || 
                                   (type === 'ไม่พร้อมขาย' && (b.status === 'รอส่งซ่อม' || b.status === 'กำลังซ่อม')) || 
@@ -334,13 +326,13 @@
                         shopBadge = ` | อู่: <span class="text-primary fw-bold">${shopName}</span>`;
                     }
 
-                    // 💡 ทุนหน้าบ้าน (โชว์) + ค่าซ่อมจริง
                     const safeTotalCost = (b.showCost||0) + (b.repairSum||0);
 
                     html += `<div class="card-bike border-start border-5 ${b.status==='พร้อมขาย'?'border-success':'border-warning'}">
                         <div class="d-flex justify-content-between align-items-start">
                             <div class="d-flex align-items-start">
-                        <div class="fw-bold text-dark" style="font-size: 0.85rem;">${b.plate || '-'} ${b.brand||''} ${b.model||''} ปี ${b.year||''} | สี: ${colorShow}</div>
+                                <input type="checkbox" class="form-check-input me-2 mt-1 border-secondary" style="transform: scale(1.3);">
+                                <div class="fw-bold text-dark" style="font-size: 0.85rem;">${b.plate || '-'} ${b.brand||''} ${b.model||''} ปี ${b.year||''} | สี: ${colorShow}</div>
                             </div>
                             <span class="badge ${statusColor} ms-1" style="font-size: 0.6rem; white-space:nowrap;">${b.status}</span>
                         </div>
@@ -440,7 +432,12 @@
 
         function openSaleModal(rowIdx) {
             const b = allBikes.find(x => x.rowIdx === rowIdx);
+            
+            const manualTotalInternal = (Number(b.realCost) || 0) + (Number(b.repairSum) || 0) + (Number(b.inc1P) || 0) + (Number(b.inc2P) || 0) + (Number(b.inc3P) || 0);
+
             document.getElementById('s-rowIdx').value = rowIdx; 
+            document.getElementById('s-totalInternal').value = manualTotalInternal;
+
             document.getElementById('s-title').innerText = (b.plate || '') + " " + (b.model || '');
             
             let costHtml = `<div class="fw-bold text-primary small mb-1">ทุนรถ (รวมเป็นทุนจมของร้านทันที)</div>
@@ -454,7 +451,8 @@
                 if(b.inc2N) costHtml += `<div class="d-flex justify-content-between x-small"><span>${b.inc2N}</span><span>฿${(b.inc2P||0).toLocaleString()}</span></div>`;
                 if(b.inc3N) costHtml += `<div class="d-flex justify-content-between x-small"><span>${b.inc3N}</span><span>฿${(b.inc3P||0).toLocaleString()}</span></div>`;
             } else { costHtml += `<div class="x-small text-muted">- ไม่มี -</div>`; }
-            costHtml += `</div><div class="mt-2 text-end fw-bold text-primary small">รวมต้นทุนจม: ฿${(b.totalInternal||0).toLocaleString()}</div>`;
+            
+            costHtml += `</div><div class="mt-2 text-end fw-bold text-primary small">รวมต้นทุนจม: ฿${manualTotalInternal.toLocaleString()}</div>`;
             document.getElementById('s-cost-breakdown-container').innerHTML = costHtml;
 
             document.getElementById('s-price').value = b.soldPrice || b.targetPrice || 0;
